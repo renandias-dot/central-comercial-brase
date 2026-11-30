@@ -1,0 +1,17 @@
+{
+  "permissions": {
+    "allow": [
+      "mcp__Nicochat__contact_list",
+      "mcp__Nicochat__contact_message_list",
+      "mcp__Google_Drive__read_file_content",
+      "mcp__Nicochat__contact_get",
+      "mcp__Meta__ads_get_ad_entities",
+      "mcp__Nicochat__workspace_contact_list",
+      "mcp__Meta__ads_get_help_article",
+      "mcp__Google_Drive__search_files",
+      "mcp__Meta__ads_get_ad_preview",
+      "mcp__Meta__ads_insights_performance_trend",
+      "mcp__Meta__ads_insights_industry_benchmark"
+    ]
+  }
+}
