@@ -18,7 +18,7 @@
 <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="32x32" href="./icons/favicon-32.png">
 <style>[hidden]{display:none!important}img{max-width:100%}</style>
-<script>window.BRASE_HOST = {"api":"https://wndgqvkeguampmtmkmhq.supabase.co/functions/v1/crm-api","functions":"https://wndgqvkeguampmtmkmhq.supabase.co/functions/v1"};window.BRASE_BUILD = "a8c75acbd8";</script>
+<script>window.BRASE_HOST = {"api":"https://wndgqvkeguampmtmkmhq.supabase.co/functions/v1/crm-api","functions":"https://wndgqvkeguampmtmkmhq.supabase.co/functions/v1"};window.BRASE_BUILD = "4040b5c730";</script>
 <title>Central Comercial Brase</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -162,6 +162,7 @@ textarea.in{height:auto;padding:9px 11px;resize:vertical;line-height:1.55}
 /* pills, chips, avatars */
 .stage{display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 8px;border-radius:999px;font-size:11.5px;font-weight:600;color:var(--ink);background:color-mix(in srgb,var(--c) 16%,transparent);white-space:nowrap;flex:none}
 .stage::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--c)}
+.wait-dq{width:auto;max-width:170px;height:32px;padding:0 8px;font-size:13px;flex:0 0 auto}
 .chip{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 7px;border-radius:6px;font-size:11.5px;font-weight:600;background:var(--sunken);color:var(--ink-2);white-space:nowrap}
 .chip svg{width:12px;height:12px}
 .chip.late{background:var(--crit-soft);color:var(--crit)}
@@ -1275,9 +1276,26 @@ function toggleRoutine(rid, sid){
   if (!cur) put('routineLog', id, {sellerId: sid, month: day.slice(0, 7), days: {[day]: {[rid]: val}}});
   else patch('routineLog', id, {days: {[day]: {[rid]: val}}});
 }
+// Lead esperando resposta no WhatsApp (ponte do NicoChat, a cada 2 min). Sai da lista quando a equipe responde ou quando
+// é desqualificado ou tirado da lista por aqui (waDismissedAt); volta se ele escrever de novo depois disso.
+function waWaiting(l){
+  const w = l.wa; if (!w || !w.waitingSince) return false;
+  if (!(ACTIVE(l.stage) || l.stage === 'desqualificado' || l.stage === 'perdido')) return false;
+  const off = Date.parse(l.waDismissedAt || ''), last = Date.parse(w.lastInAt || w.waitingSince) || 0;
+  return !(off && last <= off);
+}
+// Motivos rápidos da lista de espera: batem com as saídas DQ-1 a DQ-4 da cadência de Desqualificado.
+const DQ_QUICK = [['Fora do perfil (ICP)', 'Faturamento abaixo do perfil'], ['Não vende pelo iFood', 'Não vende pelo iFood'], ['Loja nos primeiros meses', 'Loja muito nova'], ['Já tem agência', 'Já tem agência'], ['', 'Outro motivo…']];
+function quickDisqualify(id, reason){
+  const cur = S.leads[id]; if (!cur) return;
+  const p = {waDismissedAt: iso()}; if (reason) p.lostReason = reason;
+  if (cur.stage === 'desqualificado'){ updateLead(id, p); toast('Tirado da lista de espera'); return }
+  S.leads[id] = {...cur, ...p};
+  moveLead(id, 'desqualificado');
+}
 function todayCount(own){
   const t0 = today(); let n = 0;
-  leadsArr().forEach(l => { if (isPrintWait(l) && printMs(l) <= 0 && (!own || l.ownerId === own)) n++; if (!TOUCHABLE(l) || (own && touchOwner(l) !== own)) return; (l.touches || []).forEach(t => { if (!t.done && t.due <= t0) n++ }) });
+  leadsArr().forEach(l => { if (isPrintWait(l) && printMs(l) <= 0 && (!own || l.ownerId === own)) n++; if (waWaiting(l) && (!own || l.ownerId === own)) n++; if (!TOUCHABLE(l) || (own && touchOwner(l) !== own)) return; (l.touches || []).forEach(t => { if (!t.done && t.due <= t0) n++ }) });
   return n;
 }
 
@@ -1324,7 +1342,7 @@ function viewHoje(){
   leadsArr().filter(l => !own || touchOwner(l) === own).forEach(l => { const ok = TOUCHABLE(l); (l.touches || []).forEach((t, i) => { const it = {l, t, i}; if (!t.done){ if (!ok) return; if (t.due < t0) late.push(it); else if (t.due === t0) due.push(it) } else if (localDay(t.doneAt) === t0) doneT.push(it) }) });
   late.sort((a, b) => touchAt(a.t).localeCompare(touchAt(b.t)));
   due.sort((a, b) => touchAt(a.t).localeCompare(touchAt(b.t)));
-  const waiting = leads.filter(l => l.wa && l.wa.waitingSince && (ACTIVE(l.stage) || l.stage === 'desqualificado' || l.stage === 'perdido')).sort((a, b) => a.wa.waitingSince.localeCompare(b.wa.waitingSince));
+  const waiting = leads.filter(waWaiting).sort((a, b) => a.wa.waitingSince.localeCompare(b.wa.waitingSince));
   const meetings = leads.filter(l => l.meetingAt && l.meetingAt.slice(0, 10) === t0).sort((a, b) => a.meetingAt.localeCompare(b.meetingAt));
   const tasks = arr('tasks').filter(x => (!own || x.ownerId === own) && ((!x.done && x.due <= t0) || (x.done && localDay(x.doneAt) === t0))).sort((a, b) => (a.done - b.done) || a.due.localeCompare(b.due));
   const wd = new Date().getDay();
@@ -1387,7 +1405,7 @@ function viewHoje(){
     <div class="stack">
       ${freshPanelHTML(leads)}
       ${ptCfg().on ? printPanelHTML(leads) : ''}
-      ${waiting.length ? `<section class="panel"><div class="panel-h"><h2>Aguardando resposta no WhatsApp</h2><span class="sub">Ideal: responder em até 5 minutos</span></div><div class="panel-b"><div class="rows">${waiting.map(l => `<div class="row"><div class="row-main" data-a="open-lead" data-id="${l.id}"><div class="row-t">${esc(l.name)} <span class="chip ${Date.now() - new Date(l.wa.waitingSince) > 3e5 ? 'late' : 'today'}">há ${minsAgo(l.wa.waitingSince)}</span>${ACTIVE(l.stage) ? '' : ` <span class="chip" title="Lead ${esc(STAGE[l.stage].name.toLowerCase())}: responda com a mensagem de saída (DQ) em até 24 h">mandar a saída</span>`}</div><div class="row-s">${esc(l.wa.lastSnippet || '')}</div></div>${l.phone ? `<a class="btn sm" href="${attr(waLink(l.phone))}" target="_blank" rel="noopener">Responder</a>` : ''}${own ? '' : avatar(l.ownerId)}</div>`).join('')}</div></div></section>` : ''}
+      ${waiting.length ? `<section class="panel"><div class="panel-h"><h2>Aguardando resposta no WhatsApp</h2><span class="sub">${waiting.length} ${waiting.length === 1 ? 'lead' : 'leads'} · ideal: responder em até 5 minutos. Atualiza sozinho.</span></div><div class="panel-b"><div class="rows">${waiting.map(l => `<div class="row"><div class="row-main" data-a="open-lead" data-id="${l.id}"><div class="row-t">${esc(l.name)} <span class="chip ${Date.now() - new Date(l.wa.waitingSince) > 3e5 ? 'late' : 'today'}">há ${minsAgo(l.wa.waitingSince)}</span> <span class="chip">${esc((STAGE[l.stage] || {}).name || l.stage)}</span>${ACTIVE(l.stage) ? '' : ` <span class="chip" title="Lead ${esc(STAGE[l.stage].name.toLowerCase())}: responda com a mensagem de saída (DQ) em até 24 h">mandar a saída</span>`}</div><div class="row-s">${esc(l.wa.lastSnippet || '')}</div></div>${l.phone ? `<a class="btn sm" href="${attr(waLink(l.phone))}" target="_blank" rel="noopener">Responder</a>` : ''}${ACTIVE(l.stage) ? `<select class="in wait-dq" data-c="wait-dq" data-id="${attr(l.id)}" id="wdq-${attr(l.id)}" aria-label="Desqualificar ${attr(l.name)}" title="Fora do perfil: move para Desqualificado e tira da lista"><option value="">Desqualificar…</option>${DQ_QUICK.map(([v, t]) => `<option value="${attr(v || '__outro')}">${esc(t)}</option>`).join('')}</select>` : `<button class="btn sm ghost" data-a="wait-hide" data-id="${attr(l.id)}" title="Tira da lista sem responder; volta se ele escrever de novo">Tirar da lista</button>`}${own ? '' : avatar(l.ownerId)}</div>`).join('')}</div></div></section>` : ''}
       <section class="panel"><div class="panel-h"><h2>Cadência de toques</h2><span class="sub">Marque na hora em que fizer o contato</span></div><div class="panel-b">
         ${late.length ? `<div class="sec-t crit">Atrasados <span class="n">${late.length}</span></div><div class="rows">${late.map(x => touchRow(x, 'late')).join('')}</div>` : ''}
         <div class="sec-t">Para hoje <span class="n">${due.length}</span></div>
@@ -3669,6 +3687,7 @@ const ACT = {
   'meeting-noshow': t => moveLead(t.dataset.id, 'noshow'),
   'touch-msg': t => { UI.tm = {lead: t.dataset.id, touch: t.dataset.touch}; UI.modal = 'touch'; renderModal() },
   'store-check': t => { updateLead(t.dataset.id, {storeCheckAsk: iso()}); toast('Pré-análise pedida: sai no grupo AVISOS - COMERCIAIS em até 2 minutos') },
+  'wait-hide': t => { updateLead(t.dataset.id, {waDismissedAt: iso()}); toast('Tirado da lista. Volta se ele escrever de novo.') },
   'tm-copy': () => { const c = tmCtx(); if (!c || tmBlocked(c)) return; copy(c.txt) },
   'tm-wa': () => { const c = tmCtx(); if (!c) return; const sp = cadStep(c.t), audio = sp && /áudio/i.test(sp.fmt || ''), boss = sp && /para o renan/i.test(sp.fmt || '');
     if (!boss && !c.l.phone) return;
@@ -3819,6 +3838,7 @@ const CHG = {
   'cfg-bool': t => saveCfg({[t.dataset.k]: t.checked}),
   'cfg-url': t => { const v = t.value.trim(); if (v && !/^https:\/\/\S+$/.test(v)){ toast('Use um endereço que comece com https://', 'err'); return } saveCfg({[t.dataset.k]: v}); toast(v ? 'Reenvio salvo' : 'Reenvio desligado') },
   'wa-rule': t => saveCfg({waRules: {...cfg().waRules, [t.dataset.k]: t.checked}}),
+  'wait-dq': t => { const v = t.value; if (!v) return; quickDisqualify(t.dataset.id, v === '__outro' ? '' : v) },
   dist: t => { UI.dist[t.dataset.k] = t.type === 'checkbox' ? t.checked : t.value; render() },
   'cu-csv': t => { const f = t.files && t.files[0]; if (!f) return; importClickupCSV(f, {create: !!($('#cu-create') || {}).checked, status: !!($('#cu-status') || {}).checked}); t.value = '' },
   'rot-f': t => { const r = S.routines[t.dataset.id]; if (r) put('routines', t.dataset.id, {...clone(r), [t.dataset.k]: t.value}) },
@@ -3980,6 +4000,8 @@ async function boot(){
 }
 setInterval(alertWatch, 10000);
 setInterval(cadSync, 12000);
+// "há X min" da lista de espera do Hoje: redesenha a cada minuto, sem atrapalhar quem está digitando.
+setInterval(() => { try { if (loaded() && UI.view === 'hoje' && !document.hidden && !(document.activeElement && document.activeElement.matches('input,textarea,select')) && leadsArr().some(waWaiting)) scheduleRender() } catch {} }, 60000);
 setInterval(alBlink, 1000);
 document.addEventListener('pointerdown', alUnlock, {passive: true});
 document.addEventListener('keydown', alUnlock);
