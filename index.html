@@ -18,7 +18,7 @@
 <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="32x32" href="./icons/favicon-32.png">
 <style>[hidden]{display:none!important}img{max-width:100%}</style>
-<script>window.BRASE_HOST = {"api":"https://wndgqvkeguampmtmkmhq.supabase.co/functions/v1/crm-api","functions":"https://wndgqvkeguampmtmkmhq.supabase.co/functions/v1"};window.BRASE_BUILD = "a8c75acbd8";</script>
+<script>window.BRASE_HOST = {"api":"https://wndgqvkeguampmtmkmhq.supabase.co/functions/v1/crm-api","functions":"https://wndgqvkeguampmtmkmhq.supabase.co/functions/v1"};window.BRASE_BUILD = "234bee0d9f";</script>
 <title>Central Comercial Brase</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -432,6 +432,25 @@ button.ag-s{cursor:pointer}
 .comp-legend i{width:10px;height:10px;border-radius:3px;display:inline-block}
 .hero-next{display:flex;gap:8px;flex-wrap:wrap}
 .hero-next span{font-size:12.5px;font-weight:600;padding:5px 10px;border-radius:999px;background:rgba(255,255,255,.08);color:rgba(244,245,247,.9)}
+.hero-next span.dbl{background:rgba(255,122,24,.22);color:#ffc9a3}
+.hero-numwrap{position:relative;justify-self:start;padding-right:10px}
+.hero.fire{background:radial-gradient(120% 95% at 22% 118%,#4a1a06 0%,#2a1209 34%,var(--hero) 66%)}
+.flames{position:absolute;left:-16%;right:-22%;bottom:-22px;height:185%;z-index:-1;pointer-events:none}
+.flames::before{content:"";position:absolute;left:0;right:0;bottom:-10px;height:46%;background:radial-gradient(60% 100% at 50% 100%,rgba(255,120,30,.55),rgba(255,90,20,0) 70%);filter:blur(6px)}
+.flames i{position:absolute;bottom:0;left:var(--x);width:var(--w);height:var(--h);border-radius:50% 50% 40% 40%/78% 78% 22% 22%;background:radial-gradient(ellipse at 50% 90%,rgba(255,242,190,.95) 0%,rgba(255,176,62,.86) 20%,rgba(246,98,26,.62) 44%,rgba(170,36,10,0) 70%);mix-blend-mode:screen;transform-origin:50% 100%;filter:blur(1.6px);opacity:.85;animation:brFlame var(--t) ease-in-out var(--dl) infinite alternate}
+.flames b{position:absolute;bottom:14%;left:var(--x);width:4px;height:4px;border-radius:50%;background:#ffc46b;box-shadow:0 0 8px #ff8a2a;opacity:0;animation:brEmber var(--t) linear var(--dl) infinite}
+@keyframes brFlame{0%{transform:scale(1,.92) skewX(0)}30%{transform:scale(1.08,1.06) skewX(3deg)}60%{transform:scale(.94,1.14) skewX(-2deg);opacity:.95}100%{transform:scale(1.02,1.24) skewX(-4deg);opacity:.6}}
+@keyframes brEmber{0%{transform:translate(0,0);opacity:0}15%{opacity:.95}100%{transform:translate(var(--dx),-170px);opacity:0}}
+@media (prefers-reduced-motion:reduce){.flames b{display:none}}
+.fire-chip{display:inline-block;margin-left:8px;padding:2px 9px;border-radius:999px;background:rgba(255,122,24,.2);color:#ffb47a;font-weight:800;letter-spacing:.04em;vertical-align:1px}
+.hero-split{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;border-radius:12px;overflow:hidden;background:rgba(255,255,255,.1)}
+.hero-split>div{display:grid;gap:3px;align-content:start;padding:10px 12px;background:rgba(10,12,16,.6)}
+.hero-split .lbl{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:rgba(244,245,247,.6)}
+.hero-split b{font:800 22px/1.1 var(--f-display);font-stretch:110%;font-variant-numeric:tabular-nums;color:#fff}
+.hero-split .fwd b{color:#ffb47a}
+.hero-split small{font-size:12px;line-height:1.3;color:rgba(244,245,247,.62)}
+.amt.fwd{color:var(--warn);opacity:.9}
+@media (max-width:560px){.hero-split{grid-template-columns:1fr}}
 .goal{display:grid;gap:8px}
 .goal-top{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
 .goal-v{font:800 30px/1 var(--f-display);font-stretch:110%;font-variant-numeric:tabular-nums}
@@ -663,7 +682,7 @@ const STAGE = Object.fromEntries(STAGES.map(s => [s.id, s]));
 const CLOSED = new Set(['fechado','perdido','desqualificado']);
 const ACTIVE = s => !CLOSED.has(s);
 const DEFAULT_CONFIG = {
-  commission: {base:1000, perMeeting:50, perSale:150, cutDay:10},
+  commission: {base:1000, perMeeting:50, perSale:150, cutDay:10, overGoalMult:2, overGoalFrom:'2026-11'},
   handoffOnDone: true,
   printTimer: {on: true, minutes: 60, start: '09:00', end: '19:00', skipWeekends: true},
   alerts: {newLead: true, sound: true, newLeadHours: 6, slaMin: 5, repeatMin: 2},
@@ -1213,10 +1232,11 @@ function moveLead(id, stage){
   let msg = 'Movido para ' + STAGE[stage].name;
   if (stage === 'link' && l.printDue) msg += ' · print programado para ' + (localDay(l.printDue) === today() ? '' : wdOf(localDay(l.printDue)) + ' ') + clockOf(l.printDue);
   if (handed) msg += ` · processo passado para ${(manager().name || '').split(' ')[0]}`;
-  let gain = 0;
-  if (counts && l.meetingDoneAt && !cur.meetingDoneAt) gain += c.perMeeting;
-  if (counts && l.closedAt && !cur.closedAt) gain += c.perSale;
-  if (gain) msg += ` · +${brl(gain)} na comissão de ${S.sellers[l.ownerId]?.name.split(' ')[0] || 'vendedor'}`;
+  // A gravação ainda não chegou ao estado local: a comissão daqui é a de antes do movimento, e o ganho é o da próxima posição.
+  let gain = 0; const who = l.sdrId || l.ownerId;
+  if (counts && l.meetingDoneAt && !cur.meetingDoneAt) gain += commissionFor(who, cycleOf(localDay(l.meetingDoneAt))).nextMeet;
+  if (counts && l.closedAt && !cur.closedAt){ const K = commissionFor(who, cycleOf(saleDay(l))); gain += tierSum(K.sales + 1, saleUnits(l), K.c.perSale, K.gS, K.mult) }
+  if (gain) msg += ` · +${brl(gain)} na comissão de ${S.sellers[who]?.name.split(' ')[0] || 'vendedor'}`;
   if (nTouch){ const nt = nextTouch(l); msg += ` · toques reiniciados${nt ? ': ' + (nt.code || 'T1') + ' ' + touchWhen(nt) : ''}` }
   toast(msg);
   if ((stage === 'perdido' || stage === 'desqualificado') && !l.lostReason) openLead(id, 'loss');
@@ -1250,18 +1270,41 @@ function toggleTouch(lid, tid, val){
   put('leads', lid, l);
   if (val){ const nt = nextTouch(l), end = (cadOf(l.stage) || {}).end; toast(nt ? `Toque feito · próximo: ${nt.code || 'toque'} ${touchWhen(nt)}` : end || 'Cadência concluída — mova o card se não houver resposta') }
 }
+// Dobro depois da meta: a partir do ciclo overGoalFrom, cada reunião ou venda além da meta do vendedor (Configurações › Equipe) vale overGoalMult vezes.
+const overGoalMult = (c, mk) => { const m = +c.overGoalMult || 1; return m > 1 && (!c.overGoalFrom || mk >= c.overGoalFrom) ? m : 1 };
+// Uma venda pode valer mais de uma (ex.: 4 lojas combinadas como 2 vendas).
+const saleUnits = l => Math.max(1, Math.round(+l.saleUnits || 1));
+// Venda encaminhada: contrato assinado, falta o 1º Pix. Ela, e a venda que nasce dela quando o Pix cai, ficam no ciclo da assinatura.
+const isForwarded = l => !!l.signedAt && !l.closedAt && l.stage !== 'perdido' && l.stage !== 'desqualificado';
+const saleDay = l => localDay(l.signedAt || l.closedAt);
+// Valor das unidades da posição `from` (1 = primeira do ciclo) em diante, com o dobro depois da meta.
+const tierSum = (from, n, unit, goal, mult) => { if (n <= 0) return n * unit; let v = 0; for (let i = from; i < from + n; i++) v += unit * (mult > 1 && goal && i > goal ? mult : 1); return v };
 function commissionFor(sid, mk){
-  const c = cfg().commission;
+  const c = cfg().commission, s = S.sellers[sid] || {};
+  const gM = +s.goalMeetings || 0, gS = +s.goalSales || 0, mult = overGoalMult(c, mk);
   const L = leadsArr().filter(l => (l.sdrId || l.ownerId) === sid && !l.example);
   const meetingsLeads = L.filter(l => l.meetingDoneAt && cycleOf(localDay(l.meetingDoneAt)) === mk);
-  const salesLeads = L.filter(l => l.closedAt && cycleOf(localDay(l.closedAt)) === mk);
+  const salesLeads = L.filter(l => l.closedAt && cycleOf(saleDay(l)) === mk);
+  const fwdLeads = L.filter(l => isForwarded(l) && cycleOf(localDay(l.signedAt)) === mk);
   const adj = arr('adjustments').filter(a => a.sellerId === sid && a.month === mk);
-  const adjM = sum(adj.filter(a => a.kind === 'meeting').map(a => a.qty));
-  const adjS = sum(adj.filter(a => a.kind === 'sale').map(a => a.qty));
   const bonus = sum(adj.filter(a => a.kind === 'bonus').map(a => a.amount));
-  const meetings = meetingsLeads.length + adjM, sales = salesLeads.length + adjS;
-  const total = c.base + meetings * c.perMeeting + sales * c.perSale + bonus;
-  return {c, base: c.base, meetings, sales, bonus, total, meetingsLeads, salesLeads, adj};
+  // Cada reunião e cada venda recebem a posição na ordem em que aconteceram; a posição decide se já vale o dobro.
+  const walk = (items, unit, goal, start = 0) => { let i = start; return items.sort((a, b) => (a.d || '').localeCompare(b.d || '')).map(e => { const v = tierSum(i + 1, e.n, unit, goal, mult), dbl = mult > 1 && goal > 0 && e.n > 0 && i + e.n > goal; i += e.n; return {...e, v, dbl} }) };
+  const mEv = walk([...meetingsLeads.map(l => ({d: localDay(l.meetingDoneAt), n: 1, lead: l})), ...adj.filter(a => a.kind === 'meeting').map(a => ({d: localDay(a.createdAt), n: Math.round(+a.qty || 0), adj: a}))], c.perMeeting, gM);
+  const sEv = walk([...salesLeads.map(l => ({d: saleDay(l), n: saleUnits(l), lead: l})), ...adj.filter(a => a.kind === 'sale').map(a => ({d: localDay(a.createdAt), n: Math.round(+a.qty || 0), adj: a}))], c.perSale, gS);
+  const meetings = sum(mEv.map(e => e.n)), sales = sum(sEv.map(e => e.n));
+  const fEv = walk(fwdLeads.map(l => ({d: localDay(l.signedAt), n: saleUnits(l), lead: l})), c.perSale, gS, Math.max(0, sales));
+  const vMeet = sum(mEv.map(e => e.v)), vSale = sum(sEv.map(e => e.v)), vFwd = sum(fEv.map(e => e.v));
+  const total = c.base + vMeet + vSale + bonus;
+  return {c, base: c.base, meetings, sales, bonus, total, meetingsLeads, salesLeads, adj, gM, gS, mult, vMeet, vSale, mEv, sEv, fEv, fwd: sum(fEv.map(e => e.n)), vFwd, withFwd: total + vFwd,
+    nextMeet: tierSum(meetings + 1, 1, c.perMeeting, gM, mult), nextSale: tierSum(sales + 1, 1, c.perSale, gS, mult),
+    dblM: mult > 1 && gM ? Math.max(0, meetings - gM) : 0, dblS: mult > 1 && gS ? Math.max(0, sales - gS) : 0,
+    unlocked: mult > 1 && ((gS > 0 && sales >= gS) || (gM > 0 && meetings >= gM))};
+}
+// Fogo atrás da comissão: só aparece depois que o vendedor bate uma das metas e passa a receber o dobro.
+const FLAMES = [[-6, 18, 62, 1.1, 0], [2, 20, 84, 1.4, .3], [11, 22, 104, 1.2, .15], [20, 20, 92, 1.5, .45], [29, 24, 122, 1.3, .1], [38, 22, 108, 1.1, .35], [47, 24, 128, 1.4, .2], [56, 22, 112, 1.2, .5], [65, 22, 98, 1.5, .25], [74, 20, 110, 1.3, .4], [83, 20, 86, 1.1, .05], [92, 18, 66, 1.4, .3]];
+function flamesHTML(){
+  return `<div class="flames" aria-hidden="true">${FLAMES.map(([x, w, h, t, d]) => `<i style="--x:${x}%;--w:${w}%;--h:${h}%;--t:${t}s;--dl:-${d}s"></i>`).join('')}${[6, 19, 31, 44, 57, 70, 83, 94].map((x, i) => `<b style="--x:${x}%;--dx:${(i % 2 ? 1 : -1) * (8 + i * 3)}px;--t:${(2.2 + (i % 3) * .6).toFixed(1)}s;--dl:-${(i * .7).toFixed(1)}s"></b>`).join('')}</div>`;
 }
 function bizDays(mk, upto){
   const r = cycleRange(mk); let total = 0, elapsed = 0;
@@ -1425,7 +1468,7 @@ function cardHTML(l){
   const act = ACTIVE(l.stage), nt = TOUCHABLE(l) ? nextTouch(l) : null, ds = daysSince(l.stageAt);
   const tt = curTouches(l), dn = tt.filter(t => t.done).length;
   const lost = l.stage === 'perdido' || l.stage === 'desqualificado';
-  const chips = freshChip(l) + printChip(l) + pdChip(l) + (TOUCHABLE(l) && (nt || tt.length) ? touchChip(l, nt) : '') + (l.handoff && act ? `<span class="chip meet" title="O processo está com o gestor">Com ${esc(((S.sellers[l.handoff.to] || {}).name || 'gestor').split(' ')[0])}</span>` : '') + (l.meetingAt && (l.stage === 'marcada' || l.stage === 'agendando') ? meetChip(l.meetingAt) : '') + (l.stage === 'marcada' && !l.meetingAt ? `<span class="chip today" title="Defina a data da reunião no card">${I.cal}sem data</span>` : '') + (l.stage === 'fechado' && l.value ? `<span class="chip ok">${brl(l.value)}</span>` : '') + (l.revenue ? `<span class="chip" title="Faturamento mensal">Fat. ${fmtK(l.revenue)}</span>` : '');
+  const chips = (isForwarded(l) ? '<span class="chip ok" title="Contrato assinado, falta o 1º Pix">Venda encaminhada</span>' : '') + (saleUnits(l) > 1 ? `<span class="chip" title="Conta como ${saleUnits(l)} vendas na comissão">vale ${saleUnits(l)} vendas</span>` : '') + freshChip(l) + printChip(l) + pdChip(l) + (TOUCHABLE(l) && (nt || tt.length) ? touchChip(l, nt) : '') + (l.handoff && act ? `<span class="chip meet" title="O processo está com o gestor">Com ${esc(((S.sellers[l.handoff.to] || {}).name || 'gestor').split(' ')[0])}</span>` : '') + (l.meetingAt && (l.stage === 'marcada' || l.stage === 'agendando') ? meetChip(l.meetingAt) : '') + (l.stage === 'marcada' && !l.meetingAt ? `<span class="chip today" title="Defina a data da reunião no card">${I.cal}sem data</span>` : '') + (l.stage === 'fechado' && l.value ? `<span class="chip ok">${brl(l.value)}</span>` : '') + (l.revenue ? `<span class="chip" title="Faturamento mensal">Fat. ${fmtK(l.revenue)}</span>` : '');
   return `<article class="card ${freshOf(l) ? 'fresh' : ''}" ${PHONE() ? '' : `draggable="true" data-drag="${l.id}"`} data-a="open-lead" data-id="${l.id}" tabindex="0" aria-label="${attr(l.name)}">
     <div><div class="card-t">${esc(l.name)}</div>${l.company || l.contact ? `<div class="card-s">${esc([l.contact, l.company].filter(Boolean).join(' · '))}</div>` : ''}${lost ? `<div class="card-s ${l.lostReason ? '' : 'warn-t'}">${l.lostReason ? 'Motivo: ' + esc(l.lostReason) : 'Sem motivo registrado'}</div>` : ''}</div>
     ${chips ? `<div class="card-row">${chips}</div>` : ''}
@@ -1523,7 +1566,11 @@ function drawerHTML(l, id){
         <label class="f">Realizada em <span class="hint">+${brl(c.commission.perMeeting)}</span><input class="in" type="date" data-c="lead-ms" data-id="${id}" data-k="meetingDoneAt" id="lf-done" value="${dateVal(l.meetingDoneAt)}"></label>
         <label class="f">Venda em <span class="hint">+${brl(c.commission.perSale)}</span><input class="in" type="date" data-c="lead-ms" data-id="${id}" data-k="closedAt" id="lf-closed" value="${dateVal(l.closedAt)}"></label>
       </div>
-      <p class="hint" style="margin-top:8px">As datas são preenchidas sozinhas quando o card muda de etapa. Ajuste aqui se a reunião ou a venda foram em outro dia — é essa data que conta na comissão do mês.</p>
+      <div class="fgrid three" style="margin-top:12px">
+        <label class="f">Contrato assinado em <span class="hint">venda encaminhada</span><input class="in" type="date" data-c="lead-ms" data-id="${id}" data-k="signedAt" id="lf-signed" value="${dateVal(l.signedAt)}"></label>
+        <label class="f">Vale quantas vendas<input class="in" type="number" min="1" max="20" step="1" data-c="lead-units" data-id="${id}" id="lf-units" value="${saleUnits(l)}"></label>
+      </div>
+      <p class="hint" style="margin-top:8px">As datas são preenchidas sozinhas quando o card muda de etapa. Ajuste aqui se a reunião ou a venda foram em outro dia — é essa data que conta na comissão do mês. Contrato assinado sem o 1º Pix é venda encaminhada: aparece na comissão encaminhada e, quando o card for para Fechado, vira venda no ciclo da assinatura.</p>
     </section>
     ${(l.stage === 'feita' || l.handoff || l.stage === 'marcada') && manager() && l.ownerId !== manager().id ? `<section>
       <h3>Processo</h3>
@@ -1687,41 +1734,52 @@ function viewComissao(){
   const pick = [UI.comSeller, validMe()].find(x => x && el.some(s => s.id === x)) || el[0].id;
   const s = S.sellers[pick], cur = cycleOf(today()), mk = monthShift(cur, UI.comOffset), isCur = mk === cur;
   const C = commissionFor(pick, mk), c = C.c;
-  const vMeet = C.meetings * c.perMeeting, vSale = C.sales * c.perSale;
+  const vMeet = C.vMeet, vSale = C.vSale;
   const parts = [['Fixo', C.base, 'rgba(255,255,255,.34)'], ['Reuniões', vMeet, '#ff8a4c'], ['Vendas', vSale, '#3fcb6f'], ['Bônus', Math.max(0, C.bonus), '#f0b33a']].filter(p => p[1] > 0);
   const bd = bizDays(mk, today()), remain = Math.max(0, bd.total - bd.elapsed);
   const proj = isCur && bd.elapsed > 0 ? C.base + C.bonus + (vMeet + vSale) / bd.elapsed * bd.total : null;
-  const gM = +s.goalMeetings || 0, gS = +s.goalSales || 0;
+  const gM = C.gM, gS = C.gS;
   const needM = Math.max(0, gM - C.meetings);
+  const dblTag = e => e.dbl ? ' · dobro' : '', unitsTag = l => saleUnits(l) > 1 ? ` · vale ${saleUnits(l)}` : '';
   const entries = [
-    ...C.meetingsLeads.map(l => ({d: localDay(l.meetingDoneAt), t: 'Reunião realizada', s: l.name, v: c.perMeeting, lead: l.id})),
-    ...C.salesLeads.map(l => ({d: localDay(l.closedAt), t: 'Venda', s: l.name, v: c.perSale, lead: l.id})),
-    ...C.adj.map(a => ({d: localDay(a.createdAt), t: a.kind === 'meeting' ? `${a.qty} reunião(ões) realizada(s) · lançamento manual` : a.kind === 'sale' ? `${a.qty} venda(s) · lançamento manual` : (a.amount < 0 ? 'Desconto' : 'Bônus') + ' · lançamento manual', s: a.note || '', v: a.kind === 'meeting' ? a.qty * c.perMeeting : a.kind === 'sale' ? a.qty * c.perSale : a.amount, adj: a.id})),
+    ...C.mEv.map(e => e.lead ? {d: e.d, t: 'Reunião realizada' + dblTag(e), s: e.lead.name, v: e.v, lead: e.lead.id, dbl: e.dbl} : {d: e.d, t: `${e.n} reunião(ões) realizada(s) · lançamento manual` + dblTag(e), s: e.adj.note || '', v: e.v, adj: e.adj.id, dbl: e.dbl}),
+    ...C.sEv.map(e => e.lead ? {d: e.d, t: 'Venda' + unitsTag(e.lead) + dblTag(e), s: e.lead.name, v: e.v, lead: e.lead.id, dbl: e.dbl} : {d: e.d, t: `${e.n} venda(s) · lançamento manual` + dblTag(e), s: e.adj.note || '', v: e.v, adj: e.adj.id, dbl: e.dbl}),
+    ...C.adj.filter(a => a.kind === 'bonus').map(a => ({d: localDay(a.createdAt), t: (a.amount < 0 ? 'Desconto' : 'Bônus') + ' · lançamento manual', s: a.note || '', v: a.amount, adj: a.id})),
   ].sort((a, b) => (b.d || '').localeCompare(a.d || ''));
+  const toDouble = (gS && C.sales < gS ? [`Vendas em dobro: falta${gS - C.sales > 1 ? 'm' : ''} ${gS - C.sales}`] : []).concat(gM && C.meetings < gM ? [`Reuniões em dobro: falta${gM - C.meetings > 1 ? 'm' : ''} ${gM - C.meetings}`] : []);
   const ranking = el.map(x => ({x, C: commissionFor(x.id, mk)})).sort((a, b) => b.C.total - a.C.total);
   const maxT = Math.max(1, ...ranking.map(r => r.C.total));
   const startMk = cycleOf(localDay(s.createdAt));
   const hist = []; for (let i = 5; i >= 0; i--){ const m = monthShift(mk, -i); if (!startMk || m >= startMk || i === 0) hist.push({m, v: commissionFor(pick, m).total}) }
   const maxH = Math.max(1, ...hist.map(h => h.v));
 
-  return head('Comissão', `Fixo + reuniões realizadas + vendas, no ciclo do dia ${cutDay()} de um mês até o dia ${cutDay() - 1} do seguinte (o dia ${cutDay()} já abre o ciclo novo). Atualiza sozinha quando os cards mudam de etapa.`,
+  return head('Comissão', `Fixo + reuniões realizadas + vendas, no ciclo do dia ${cutDay()} de um mês até o dia ${cutDay() - 1} do seguinte (o dia ${cutDay()} já abre o ciclo novo).${C.mult > 1 ? ` Depois da meta, cada reunião ou venda a mais vale ${C.mult === 2 ? 'o dobro' : C.mult + ' vezes'}.` : ''} Atualiza sozinha quando os cards mudam de etapa.`,
     `<div class="pager"><button class="btn sm ghost" data-a="com-prev" aria-label="Ciclo anterior">‹</button><span class="lbl">${cycleLabel(mk)}</span><button class="btn sm ghost" data-a="com-next" ${isCur ? 'disabled' : ''} aria-label="Próximo ciclo">›</button></div>`)
   + `<div class="people" style="margin-bottom:14px">${el.map(x => `<button class="person" data-a="com-seller" data-id="${x.id}" aria-pressed="${x.id === pick}">${avatar(x.id)}${esc(x.name)}</button>`).join('')}</div>
   <div class="g-hoje">
     <div class="stack">
-      <section class="hero" aria-label="Comissão do mês">
+      <section class="hero${C.unlocked ? ' fire' : ''}" aria-label="Comissão do mês">
         <div class="hero-who">${avatar(pick, 'lg')}<div>${esc(s.name)}<br><small>${esc(s.role || 'SDR')} · ${isCur ? 'acumulado até hoje' : 'fechamento'}</small></div></div>
-        <div><div class="eyebrow">Comissão do ciclo ${cycleLabel(mk)}</div>
+        <div class="hero-numwrap">${C.unlocked ? flamesHTML() : ''}<div class="eyebrow">Comissão real do ciclo ${cycleLabel(mk)}${C.unlocked ? '<span class="fire-chip">Dobro liberado</span>' : ''}</div>
         <div class="hero-num"><span class="cur">R$</span>${Math.round(C.total).toLocaleString('pt-BR')}</div></div>
         <div class="comp" role="img" aria-label="Composição da comissão">${parts.map(p => `<i style="flex:${p[1]} 1 0;background:${p[2]}"></i>`).join('')}</div>
         <div class="comp-legend">
           <span><i style="background:rgba(255,255,255,.34)"></i>Fixo <b>${brl(C.base)}</b></span>
-          <span><i style="background:#ff8a4c"></i>${C.meetings} reuniões × ${brl(c.perMeeting)} = <b>${brl(vMeet)}</b></span>
-          <span><i style="background:#3fcb6f"></i>${C.sales} vendas × ${brl(c.perSale)} = <b>${brl(vSale)}</b></span>
+          <span><i style="background:#ff8a4c"></i>${C.meetings} reuniões${C.dblM ? ` (${C.dblM} em dobro)` : ` × ${brl(c.perMeeting)}`} = <b>${brl(vMeet)}</b></span>
+          <span><i style="background:#3fcb6f"></i>${C.sales} vendas${C.dblS ? ` (${C.dblS} em dobro)` : ` × ${brl(c.perSale)}`} = <b>${brl(vSale)}</b></span>
           ${C.bonus ? `<span><i style="background:#f0b33a"></i>Ajustes <b>${brl(C.bonus)}</b></span>` : ''}
         </div>
-        ${isCur ? `<div class="hero-next"><span>Próxima reunião realizada: +${brl(c.perMeeting)}</span><span>Próxima venda: +${brl(c.perSale)}</span></div>` : ''}
+        ${isCur || C.fwd ? `<div class="hero-split">
+          <div><span class="lbl">Comissão real</span><b>${brl(C.total)}</b><small>vendas com o 1º Pix</small></div>
+          <div class="fwd"><span class="lbl">Encaminhada</span><b>+${brl(C.vFwd)}</b><small>${C.fwd ? `${C.fwd} ${C.fwd > 1 ? 'vendas' : 'venda'} com contrato assinado, falta o Pix` : 'nenhum contrato esperando o Pix'}</small></div>
+          <div class="sum"><span class="lbl">Se os Pix caírem</span><b>${brl(C.withFwd)}</b><small>real + encaminhada</small></div>
+        </div>` : ''}
+        ${isCur ? `<div class="hero-next"><span class="${C.nextMeet > c.perMeeting ? 'dbl' : ''}">Próxima reunião realizada: +${brl(C.nextMeet)}${C.nextMeet > c.perMeeting ? ' · dobro' : ''}</span><span class="${C.nextSale > c.perSale ? 'dbl' : ''}">Próxima venda: +${brl(C.nextSale)}${C.nextSale > c.perSale ? ' · dobro' : ''}</span>${C.mult > 1 ? toDouble.map(t => `<span>${t}</span>`).join('') : ''}</div>` : ''}
       </section>
+      ${C.fEv.length ? `<section class="panel"><div class="panel-h"><h2>Vendas encaminhadas</h2><span class="sub">contrato assinado, falta o 1º Pix</span></div><div class="panel-b">
+        <div class="rows ledger">${C.fEv.slice().reverse().map(e => `<div class="row"><div class="row-main" data-a="open-lead" data-id="${e.lead.id}"><div class="row-t">Venda encaminhada${unitsTag(e.lead)}${dblTag(e)}</div><div class="row-s">assinado em ${fmtDM(e.d)} · ${esc(e.lead.name)}</div></div><span class="amt fwd">+${brl(e.v)}</span></div>`).join('')}</div>
+        <p class="hint" style="margin-top:8px">Entra na comissão real quando o card for para Fechado (o Pix caiu). Fica no ciclo da assinatura.</p>
+      </div></section>` : ''}
       <section class="panel"><div class="panel-h"><h2>O que entrou na conta</h2><span class="sub">${entries.length} lançamentos</span></div><div class="panel-b">
         <div class="rows ledger">${entries.map(e => `<div class="row"><div class="row-main ${e.lead ? '' : 'static'}" ${e.lead ? `data-a="open-lead" data-id="${e.lead}"` : ''}><div class="row-t">${esc(e.t)}</div><div class="row-s">${e.d ? fmtDM(e.d) + ' · ' : ''}${esc(e.s)}</div></div><span class="amt ${e.v < 0 ? 'neg' : 'pos'}">${e.v < 0 ? '' : '+'}${brl(e.v)}</span>${e.adj ? `<button class="icon-btn" data-a="del-adj" data-id="${e.adj}" data-confirm="Remover" aria-label="Remover lançamento">×</button>` : ''}</div>`).join('') || '<div class="empty">Nenhuma reunião realizada ou venda neste mês ainda.</div>'}</div>
         <form class="add-row" data-f="add-adj" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line)">
@@ -1736,8 +1794,8 @@ function viewComissao(){
     </div>
     <div class="stack">
       <section class="panel"><div class="panel-b" style="padding-top:16px;display:grid;gap:18px">
-        <div class="goal"><div class="goal-top"><span class="eyebrow">Reuniões realizadas</span>${gM ? `<span class="hint">meta ${gM}</span>` : ''}</div><div class="goal-v">${C.meetings}${gM ? ` <small>/ ${gM}</small>` : ''}</div>${gM ? `<div class="bar" style="--c:#e8702a"><i style="width:${Math.min(100, C.meetings / gM * 100)}%"></i></div>` : ''}</div>
-        <div class="goal"><div class="goal-top"><span class="eyebrow">Vendas</span>${gS ? `<span class="hint">meta ${gS}</span>` : ''}</div><div class="goal-v">${C.sales}${gS ? ` <small>/ ${gS}</small>` : ''}</div>${gS ? `<div class="bar" style="--c:var(--good)"><i style="width:${Math.min(100, C.sales / gS * 100)}%"></i></div>` : ''}</div>
+        <div class="goal"><div class="goal-top"><span class="eyebrow">Reuniões realizadas</span>${gM ? `<span class="hint">${C.meetings >= gM && C.mult > 1 ? `meta ${gM} batida · dobro` : `meta ${gM}`}</span>` : ''}</div><div class="goal-v">${C.meetings}${gM ? ` <small>/ ${gM}</small>` : ''}</div>${gM ? `<div class="bar" style="--c:#e8702a"><i style="width:${Math.min(100, C.meetings / gM * 100)}%"></i></div>` : ''}</div>
+        <div class="goal"><div class="goal-top"><span class="eyebrow">Vendas</span>${gS ? `<span class="hint">${C.sales >= gS && C.mult > 1 ? `meta ${gS} batida · dobro` : `meta ${gS}`}</span>` : ''}</div><div class="goal-v">${C.sales}${gS ? ` <small>/ ${gS}</small>` : ''}</div>${gS ? `<div class="bar" style="--c:var(--good)"><i style="width:${Math.min(100, C.sales / gS * 100)}%"></i></div>` : ''}</div>
         ${isCur ? `<div class="goal" style="padding-top:14px;border-top:1px solid var(--line)"><span class="eyebrow">Projeção no ritmo atual</span><div class="goal-v">${proj != null ? brl(proj) : '—'}</div><p class="hint">${bd.elapsed} de ${bd.total} dias úteis do ciclo passados · faltam ${remain}.${gM && needM && remain ? ` Para bater a meta: ${needM} reuniões, ~${(needM / remain).toFixed(1).replace('.', ',')} por dia útil.` : gM && !needM ? ' Meta de reuniões batida.' : ''}</p></div>` : ''}
       </div></section>
       <section class="panel"><div class="panel-h"><h2>Ranking do ciclo ${cycleLabel(mk)}</h2></div><div class="panel-b">
@@ -3022,7 +3080,7 @@ function viewConfig(){
   } else if (UI.cfgTab === 'comissao'){
     const k = c.commission;
     body = `<section class="panel"><div class="panel-b" style="padding-top:16px;display:grid;gap:16px;max-width:640px">
-      <div class="formula">Comissão = ${brl(k.base)} + ${brl(k.perMeeting)} × reuniões realizadas + ${brl(k.perSale)} × vendas</div>
+      <div class="formula">Comissão = ${brl(k.base)} + ${brl(k.perMeeting)} × reuniões realizadas + ${brl(k.perSale)} × vendas${+k.overGoalMult > 1 ? ` · depois da meta de cada vendedor, ${+k.overGoalMult === 2 ? 'o dobro' : k.overGoalMult + '×'} por reunião e por venda a mais` : ''}</div>
       <div class="fgrid three">
         <label class="f">Fixo mensal (R$)<input class="in" type="number" min="0" step="50" data-c="cfg-com" data-k="base" id="cc-base" value="${k.base}"></label>
         <label class="f">Por reunião realizada (R$)<input class="in" type="number" min="0" step="5" data-c="cfg-com" data-k="perMeeting" id="cc-meet" value="${k.perMeeting}"></label>
@@ -3030,7 +3088,10 @@ function viewConfig(){
       </div>
       <div class="fgrid three" style="margin-top:12px">
         <label class="f">Dia de fechamento do ciclo<input class="in" type="number" min="1" max="28" step="1" data-c="cfg-com" data-k="cutDay" id="cc-cut" value="${k.cutDay || 10}"></label>
+        <label class="f">Depois da meta, cada uma vale (×)<input class="in" type="number" min="1" max="5" step="0.5" data-c="cfg-com" data-k="overGoalMult" id="cc-mult" value="${k.overGoalMult || 1}"></label>
+        <label class="f">Dobro vale desde o ciclo<input class="in" type="month" data-c="cfg-com-s" data-k="overGoalFrom" id="cc-from" value="${attr(k.overGoalFrom || '')}"></label>
       </div>
+      <p class="hint">A meta de reuniões e a de vendas de cada vendedor ficam em Equipe. Passou da meta, cada reunião ou venda a mais vale o multiplicador (1 desliga). Venda encaminhada (contrato assinado, sem o 1º Pix) aparece à parte, como comissão encaminhada, e fica no ciclo da assinatura. No card, "Vale quantas vendas" conta uma venda como mais de uma.</p>
       <p class="hint">Reunião realizada = card chega em Reunião Feita (ou direto em Fechado). Venda = card em Fechado. Vale o ciclo da data registrada no card: do dia de fechamento até o dia anterior ao fechamento do mês seguinte (com 10, o ciclo de 10/09 vai até 09/10). Mudar valores ou o dia recalcula todos os ciclos.</p>
     </div></section>`;
   } else if (UI.cfgTab === 'avisos'){
@@ -3785,6 +3846,7 @@ const CHG = {
       if (k === 'meetingAt') cadMeeting(l); const sw = k === 'lostReason' && cadExit(l); put('leads', t.dataset.id, l);
       if (k === 'lostReason' && v) toast('Motivo registrado' + (sw ? ' · saída trocada para ' + l.touches.find(x => !x.done && x.stage === l.stage).code : '')); else if (k === 'meetingAt' && v && cadOf(l.stage)) toast('Toques da reunião reprogramados'); return }
     updateLead(t.dataset.id, {[k]: v, ...extra}) },
+  'lead-units': t => { const n = Math.min(20, Math.max(1, Math.round(Number(t.value) || 1))); updateLead(t.dataset.id, {saleUnits: n > 1 ? n : null}) },
   'lead-ms': t => { const v = t.value; updateLead(t.dataset.id, {[t.dataset.k]: v ? new Date(+v.slice(0, 4), +v.slice(5, 7) - 1, +v.slice(8, 10), 12).toISOString() : null}) },
   'touch-f': t => { const cur = S.leads[t.dataset.lead]; if (!cur) return; const l = clone(cur); const x = (l.touches || []).find(y => y.id === t.dataset.touch); if (!x || (t.dataset.k === 'due' && !t.value)) return; x[t.dataset.k] = t.value; put('leads', t.dataset.lead, l) },
   'seller-f': t => { const s = S.sellers[t.dataset.id]; if (!s) return; const k = t.dataset.k; let v = t.type === 'checkbox' ? t.checked : t.value; if (k === 'goalMeetings' || k === 'goalSales') v = v === '' ? null : Math.max(0, Number(v)); if (k === 'name' && !String(v).trim()) return; put('sellers', t.dataset.id, {...clone(s), [k]: v}) },
@@ -3809,6 +3871,7 @@ const CHG = {
     if (k === 'start' || k === 'end'){ if (!/^\d\d:\d\d$/.test(v)) return; const n = {...P, [k]: v}; if (tmin(n.end) <= tmin(n.start)){ toast('O fim do expediente precisa ser depois do início.', 'err'); render(); return } }
     saveCfg({printTimer: {...P, [k]: v}});
   },
+  'cfg-com-s': t => saveCfg({commission: {...cfg().commission, [t.dataset.k]: t.value || ''}}),
   'cfg-com': t => { const v = Number(t.value); if (!isFinite(v) || v < 0) return; saveCfg({commission: {...cfg().commission, [t.dataset.k]: v}}) },
   'an-from': t => { UI.anFrom = t.value; render() },
   'an-to': t => { UI.anTo = t.value; render() },
